@@ -1,0 +1,56 @@
+name: Release
+
+# Publishes the version in VERSION, then updates the cask.
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check version
+        id: version
+        run: |
+          version=$(cat VERSION)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "Release v$version already exists"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Test
+        if: steps.version.outputs.skip != 'true'
+        run: swift test
+
+      - name: Build and publish
+        if: steps.version.outputs.skip != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ./build.sh --zip
+          zip="build/BothDocks-$VERSION.zip"
+          mv build/BothDocks.zip "$zip"
+          sha=$(shasum -a 256 "$zip" | cut -d ' ' -f 1)
+          gh release create "v$VERSION" "$zip" --target "$GITHUB_SHA" --title "BothDocks $VERSION" --generate-notes
+
+          sed -i '' -e "s/^  version \".*\"/  version \"$VERSION\"/" -e "s/^  sha256 \".*\"/  sha256 \"$sha\"/" Casks/both-docks.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "BothDocks cask $VERSION"
+          git pull --rebase origin main
+          git push origin HEAD:main
