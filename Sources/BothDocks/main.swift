@@ -61,6 +61,7 @@ final class DockPanel {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.isOpaque = false
         panel.backgroundColor = .clear
+        panel.allowsToolTipsWhenApplicationIsInactive = true
 
         stack.orientation = .vertical
         stack.spacing = 4
